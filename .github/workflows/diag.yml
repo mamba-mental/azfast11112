@@ -1,0 +1,58 @@
+name: diag
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  d:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: deps
+        run: |
+          sudo apt-get -qq update >/dev/null 2>&1 || true
+          sudo apt-get -qq install -y tesseract-ocr tesseract-ocr-eng >/dev/null 2>&1 || true
+          tesseract --version 2>&1 | head -3
+          ls -la /usr/share/tesseract-ocr/*/tessdata 2>/dev/null | head
+          nproc; free -m | head -3
+      - name: samples
+        run: |
+          mkdir -p s && cd s
+          python3 - <<'PY'
+          import requests,urllib.parse
+          base='https://ksiegoboty.blob.core.windows.net/data/'
+          names=['conversation/6b0828ad85d0bc49567ca117/6aa273e5b41d82dd78e6293b/3eed9750-e2c0-4b72-ba45-51b3c6fa7da1.png',
+                 'conversation/6b1053e96115a190b89079ef/6914748592321f41554945d2/eb232b6e-05cd-4b9a-8ce8-f1714cb466ea.jpeg',
+                 'conversation/6a83a95a8b7cb7a1b8d1b0e2/6a83a95a8b7cb7a1b8d1b0e3/0222853d-ce1d-4605-a5a8-9592f0998ef3.png']
+          for i,n in enumerate(names):
+              u=base+'/'.join(urllib.parse.quote(p,safe='') for p in n.split('/'))
+              r=requests.get(u,timeout=60); open('s%d.%s'%(i,'jpeg' if n.endswith('jpeg') else 'png'),'wb').write(r.content); print(i,r.status_code,len(r.content))
+          PY
+      - name: ocr-direct
+        run: |
+          cd s
+          for f in s0.png s1.jpeg s2.png; do
+            echo "=== $f $(stat -c%s $f)"
+            /usr/bin/time -f 'elapsed %e' bash -c "OMP_THREAD_LIMIT=1 timeout 60 tesseract $f stdout -l eng --psm 6" 2>&1 | head -8 || echo "EXIT $?"
+          done
+      - name: ocr-py
+        run: |
+          python3 -m pip -q install --disable-pip-version-check pillow
+          cd s
+          python3 - <<'PY'
+          import io,os,time,subprocess
+          from PIL import Image, ImageOps
+          for fn in ['s0.png','s1.jpeg','s2.png']:
+              b=open(fn,'rb').read()
+              im=Image.open(io.BytesIO(b)); im=ImageOps.exif_transpose(im)
+              print(fn,im.size,im.mode)
+              if im.mode not in ('RGB','L'):
+                  bg=Image.new('RGB',im.size,(255,255,255)); bg.paste(im,mask=im.split()[-1]); im=bg
+              w,h=im.size; mx=max(w,h)
+              if mx>1600:
+                  r=1600.0/mx; im=im.resize((int(w*r),int(h*r)))
+              out=fn+'.png'; im.save(out)
+              t=time.time()
+              p=subprocess.run(['tesseract',out,'stdout','-l','eng','--psm','3'],capture_output=True,timeout=120,env=dict(os.environ,OMP_THREAD_LIMIT='1'))
+              print(fn,'rc',p.returncode,'%.1fs'%(time.time()-t),len(p.stdout),repr(p.stdout.decode('utf-8','ignore')[:100]))
+          PY
