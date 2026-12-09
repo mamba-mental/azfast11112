@@ -10,7 +10,10 @@ ak, sk = creds.split(':')
 region = os.environ.get('REGION', 'us-west-2')
 C = boto3.session.Session(aws_access_key_id=ak, aws_secret_access_key=sk, region_name=region).client(
     's3', config=Config(max_pool_connections=32, retries={'max_attempts': 4}, read_timeout=90, connect_timeout=10))
-ITEMS = json.loads(base64.b64decode(os.environ['ITEMS_B64']).decode())
+_raw = base64.b64decode(os.environ['ITEMS_B64'])
+if _raw[:2] == b'\x1f\x8b':
+    import gzip as _gz; _raw = _gz.decompress(_raw)
+ITEMS = json.loads(_raw.decode())
 THREADS = int(os.environ.get('THREADS', '4'))
 MAXMB = float(os.environ.get('MAXMB', '60'))
 OUT = os.environ.get('OUTDIR', 'out')
