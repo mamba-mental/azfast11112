@@ -1,0 +1,49 @@
+name: sshprobe
+on:
+  workflow_dispatch:
+    inputs:
+      ip:
+        description: target ip
+        required: true
+        default: '129.151.145.4'
+      port:
+        description: target port
+        required: true
+        default: '22'
+permissions:
+  contents: read
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: probe
+        run: |
+          set +e
+          echo "==EGRESS=="; curl -s -m 8 https://api.ipify.org; echo
+          IP="${{ inputs.ip }}"; P="${{ inputs.port }}"
+          python3 - "$IP" "$P" <<'PY'
+          import socket,sys,time
+          ip,port=sys.argv[1],int(sys.argv[2])
+          t0=time.time()
+          try:
+            s=socket.create_connection((ip,port),timeout=12)
+            print("CONNECT_OK ms=%d"%(1000*(time.time()-t0)),flush=True)
+            s.settimeout(12)
+            try:
+              b=s.recv(256); print("BANNER:",repr(b),flush=True)
+            except Exception as e:
+              print("BANNER_TIMEOUT",repr(e),flush=True)
+            try:
+              s.sendall(b"SSH-2.0-Probe_1.0\r\n")
+              s.settimeout(12)
+              r=s.recv(1024); print("AFTER_SEND:",repr(r[:300]),flush=True)
+            except Exception as e:
+              print("AFTER_SEND_ERR",repr(e),flush=True)
+            s.close()
+          except Exception as e:
+            print("CONNECT_FAIL",repr(e),flush=True)
+          PY
+          echo "==SSH_CLIENT=="
+          timeout 40 ssh -vv -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=12 -p "$P" nobody@"$IP" true 2>&1 | tail -40
+          echo "==DONE=="
