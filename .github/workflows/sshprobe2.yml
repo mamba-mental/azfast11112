@@ -1,0 +1,98 @@
+name: sshprobe2
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: probe
+        shell: bash
+        run: |
+          set +e
+          echo "==EGRESS=="; curl -s -m 8 https://api.ipify.org; echo
+          for hp in 129.151.146.121:22 129.151.145.4:22; do
+            IP=${hp%:*}; P=${hp#*:}; echo "== TARGET $hp =="
+            python3 - "$IP" "$P" <<'PY'
+import socket,sys,time
+ip,port=sys.argv[1],int(sys.argv[2])
+t0=time.time()
+try:
+    s=socket.create_connection((ip,port),timeout=12)
+    print("CONNECT_OK ms=%d"%(1000*(time.time()-t0)),flush=True)
+    s.settimeout(12)
+    try:
+        b=s.recv(256); print("BANNER:",repr(b),flush=True)
+    except Exception as e: print("BANNER_TIMEOUT",repr(e),flush=True)
+    try:
+        s.sendall(b"SSH-2.0-Probe_1.0\r\n"); s.settimeout(12)
+        r=s.recv(1024); print("AFTER_SEND:",repr(r[:200]),flush=True)
+    except Exception as e: print("AFTER_SEND_ERR",repr(e),flush=True)
+    s.close()
+except Exception as e: print("CONNECT_FAIL",repr(e),flush=True)
+PY
+          done
+          echo "==DONE=="
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 12
+    steps:
+      - name: probe
+        run: |
+          set +e
+          echo "==EGRESS=="; curl -s -m 8 https://api.ipify.org; echo
+          for hp in 129.151.146.121:22 129.151.145.4:22; do
+            IP=${hp%:*}; P=${hp#*:}; echo "== TARGET $hp =="
+            python3 - "$IP" "$P" <<'PY'
+import socket,sys,time
+ip,port=sys.argv[1],int(sys.argv[2])
+t0=time.time()
+try:
+    s=socket.create_connection((ip,port),timeout=12)
+    print("CONNECT_OK ms=%d"%(1000*(time.time()-t0)),flush=True)
+    s.settimeout(12)
+    try:
+        b=s.recv(256); print("BANNER:",repr(b),flush=True)
+    except Exception as e: print("BANNER_TIMEOUT",repr(e),flush=True)
+    try:
+        s.sendall(b"SSH-2.0-Probe_1.0\r\n"); s.settimeout(12)
+        r=s.recv(1024); print("AFTER_SEND:",repr(r[:200]),flush=True)
+    except Exception as e: print("AFTER_SEND_ERR",repr(e),flush=True)
+    s.close()
+except Exception as e: print("CONNECT_FAIL",repr(e),flush=True)
+PY
+          done
+          echo "==DONE=="
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - name: probe
+        shell: pwsh
+        run: |
+          $ProgressPreference='SilentlyContinue'
+          Write-Output "==EGRESS=="
+          try { (Invoke-WebRequest -UseBasicParsing -TimeoutSec 8 https://api.ipify.org).Content } catch { "noegress" }
+          foreach ($hp in @("129.151.146.121:22","129.151.145.4:22")) {
+            $parts=$hp.Split(':'); $ip=$parts[0]; $p=[int]$parts[1]
+            Write-Output "== TARGET $hp =="
+            $c=New-Object System.Net.Sockets.TcpClient
+            try {
+              $t0=Get-Date
+              $ar=$c.BeginConnect($ip,$p,$null,$null)
+              if (-not $ar.AsyncWaitHandle.WaitOne(12000)) { Write-Output "CONNECT_TIMEOUT"; $c.Close(); continue }
+              $c.EndConnect($ar)
+              Write-Output ("CONNECT_OK ms=" + [int]((Get-Date)-$t0).TotalMilliseconds)
+              $s=$c.GetStream(); $s.ReadTimeout=12000
+              $buf=New-Object byte[] 256
+              try { $n=$s.Read($buf,0,256); if($n -gt 0){ Write-Output ("BANNER: " + [System.Text.Encoding]::ASCII.GetString($buf,0,$n)) } else { Write-Output "BANNER_EMPTY" } } catch { Write-Output "BANNER_TIMEOUT" }
+              $msg=[System.Text.Encoding]::ASCII.GetBytes("SSH-2.0-Probe_1.0`r`n")
+              $s.Write($msg,0,$msg.Length); $s.Flush()
+              $buf2=New-Object byte[] 512
+              try { $n2=$s.Read($buf2,0,512); Write-Output ("AFTER_SEND n=" + $n2) } catch { Write-Output "AFTER_SEND_TIMEOUT" }
+              $c.Close()
+            } catch { Write-Output ("CONNECT_FAIL " + $_.Exception.Message); $c.Close() }
+          }
+          Write-Output "==DONE=="
