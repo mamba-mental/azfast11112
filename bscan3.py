@@ -60,6 +60,25 @@ def office_text(b):
     t = xml_text(b, ('word/document', 'sharedstrings', 'sheet', 'slide', 'content.xml', 'ppt/presentation'))
     return re.sub(r'<[^>]+>', ' ', t)
 
+def parquet_text(b):
+    try:
+        import pyarrow.parquet as pq
+        t = pq.read_table(io.BytesIO(b))
+        parts = []
+        for col in t.column_names:
+            arr = t[col]
+            try:
+                vals = arr.to_pylist()
+            except Exception:
+                continue
+            for v in vals[:20000]:
+                if isinstance(v, str): parts.append(v)
+                elif isinstance(v, dict): parts.append(json.dumps(v, ensure_ascii=False))
+                elif v is not None and not isinstance(v,(int,float,bool)): parts.append(str(v))
+        return '\n'.join(parts)
+    except Exception:
+        return ''
+
 def pdf_text(b):
     try:
         import pymupdf
@@ -111,7 +130,9 @@ def process(name, size):
             return
         b = r.content
         txt = ''; kind = ''
-        if b[:5] == b'%PDF-':
+        if b[:4] == b'PAR1':
+            txt = parquet_text(b); kind = 'parquet'
+        elif b[:5] == b'%PDF-':
             txt = pdf_text(b); kind = 'pdf'
         elif b[:4] == b'PK\x03\x04':
             mt = office_text(b)
@@ -129,6 +150,7 @@ def process(name, size):
             counts['done'] += 1; counts['bytes'] += len(b)
             if kind == 'pdf': counts['pdfs'] += 1
             if kind == 'office': counts['office'] += 1
+            if kind == 'parquet': counts['office'] += 1
             proc_f.write(name+'\n'); proc_f.flush()
             if um:
                 counts['hit_objs'] += 1
