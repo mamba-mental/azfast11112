@@ -1,0 +1,79 @@
+name: bscan3
+on:
+  workflow_dispatch:
+    inputs:
+      manifest:
+        description: 'manifest path in repo (txt or txt.gz, lines: name<TAB>size); empty => live list'
+        required: false
+        default: ''
+      prefix:
+        description: 'blob prefix (only used when manifest empty)'
+        required: false
+        default: 'customized_tool_logs/'
+      shard_i:
+        description: 'shard index'
+        required: false
+        default: '0'
+      shard_n:
+        description: 'shard count'
+        required: false
+        default: '1'
+      threads:
+        description: 'threads'
+        required: false
+        default: '32'
+      budget:
+        description: 'soft budget minutes'
+        required: false
+        default: '55'
+      ext_only:
+        description: 'comma list of extensions to scan (empty=all)'
+        required: false
+        default: ''
+      skip_media:
+        description: 'skip media extensions 1/0'
+        required: false
+        default: '0'
+      sas:
+        description: 'container SAS (sp=rl)'
+        required: true
+permissions:
+  contents: read
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 70
+    steps:
+      - uses: actions/checkout@v4
+      - name: deps
+        run: |
+          python3 -m pip -q install --disable-pip-version-check requests pymupdf 2>&1 | tail -2
+      - name: scan
+        env:
+          MANIFEST: ${{ inputs.manifest }}
+          PREFIX: ${{ inputs.prefix }}
+          SHARD_I: ${{ inputs.shard_i }}
+          SHARD_N: ${{ inputs.shard_n }}
+          THREADS: ${{ inputs.threads }}
+          BUDGET_MIN: ${{ inputs.budget }}
+          EXT_ONLY: ${{ inputs.ext_only }}
+          SKIP_MEDIA: ${{ inputs.skip_media }}
+          SAS: ${{ inputs.sas }}
+          OUTDIR: out
+        run: python3 bscan3.py
+      - name: show
+        if: always()
+        run: |
+          head -c 4000 out/summary.json || true
+          echo; wc -l out/processed.txt out/hits.jsonl out/failed.txt 2>/dev/null || true
+          head -c 2000 out/hits.jsonl || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bs3-${{ inputs.manifest }}-${{ inputs.shard_i }}of${{ inputs.shard_n }}-${{ github.run_id }}
+          path: |
+            out/hits.jsonl
+            out/processed.txt
+            out/failed.txt
+            out/summary.json
+          if-no-files-found: ignore
