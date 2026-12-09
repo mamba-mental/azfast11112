@@ -13,26 +13,10 @@ jobs:
         run: |
           set +e
           echo "==EGRESS=="; curl -s -m 8 https://api.ipify.org; echo
+          echo 'aW1wb3J0IHNvY2tldCxzeXMsdGltZQppcCxwb3J0PXN5cy5hcmd2WzFdLGludChzeXMuYXJndlsyXSkKdDA9dGltZS50aW1lKCkKdHJ5OgogICAgcz1zb2NrZXQuY3JlYXRlX2Nvbm5lY3Rpb24oKGlwLHBvcnQpLHRpbWVvdXQ9MTIpCiAgICBwcmludCgiQ09OTkVDVF9PSyBtcz0lZCIlKDEwMDAqKHRpbWUudGltZSgpLXQwKSksZmx1c2g9VHJ1ZSkKICAgIHMuc2V0dGltZW91dCgxMikKICAgIHRyeToKICAgICAgICBiPXMucmVjdigyNTYpOyBwcmludCgiQkFOTkVSOiIscmVwcihiKSxmbHVzaD1UcnVlKQogICAgZXhjZXB0IEV4Y2VwdGlvbiBhcyBlOiBwcmludCgiQkFOTkVSX1RJTUVPVVQiLHJlcHIoZSksZmx1c2g9VHJ1ZSkKICAgIHRyeToKICAgICAgICBzLnNlbmRhbGwoYiJTU0gtMi4wLVByb2JlXzEuMFxyXG4iKTsgcy5zZXR0aW1lb3V0KDEyKQogICAgICAgIHI9cy5yZWN2KDEwMjQpOyBwcmludCgiQUZURVJfU0VORDoiLHJlcHIocls6MjAwXSksZmx1c2g9VHJ1ZSkKICAgIGV4Y2VwdCBFeGNlcHRpb24gYXMgZTogcHJpbnQoIkFGVEVSX1NFTkRfRVJSIixyZXByKGUpLGZsdXNoPVRydWUpCiAgICBzLmNsb3NlKCkKZXhjZXB0IEV4Y2VwdGlvbiBhcyBlOiBwcmludCgiQ09OTkVDVF9GQUlMIixyZXByKGUpLGZsdXNoPVRydWUpCg==' | base64 -d > /tmp/probe.py
           for hp in 129.151.146.121:22 129.151.145.4:22; do
             IP=${hp%:*}; P=${hp#*:}; echo "== TARGET $hp =="
-            python3 - "$IP" "$P" <<'PY'
-import socket,sys,time
-ip,port=sys.argv[1],int(sys.argv[2])
-t0=time.time()
-try:
-    s=socket.create_connection((ip,port),timeout=12)
-    print("CONNECT_OK ms=%d"%(1000*(time.time()-t0)),flush=True)
-    s.settimeout(12)
-    try:
-        b=s.recv(256); print("BANNER:",repr(b),flush=True)
-    except Exception as e: print("BANNER_TIMEOUT",repr(e),flush=True)
-    try:
-        s.sendall(b"SSH-2.0-Probe_1.0\r\n"); s.settimeout(12)
-        r=s.recv(1024); print("AFTER_SEND:",repr(r[:200]),flush=True)
-    except Exception as e: print("AFTER_SEND_ERR",repr(e),flush=True)
-    s.close()
-except Exception as e: print("CONNECT_FAIL",repr(e),flush=True)
-PY
+            python3 /tmp/probe.py "$IP" "$P"
           done
           echo "==DONE=="
   macos:
@@ -40,29 +24,14 @@ PY
     timeout-minutes: 12
     steps:
       - name: probe
+        shell: bash
         run: |
           set +e
           echo "==EGRESS=="; curl -s -m 8 https://api.ipify.org; echo
+          echo 'aW1wb3J0IHNvY2tldCxzeXMsdGltZQppcCxwb3J0PXN5cy5hcmd2WzFdLGludChzeXMuYXJndlsyXSkKdDA9dGltZS50aW1lKCkKdHJ5OgogICAgcz1zb2NrZXQuY3JlYXRlX2Nvbm5lY3Rpb24oKGlwLHBvcnQpLHRpbWVvdXQ9MTIpCiAgICBwcmludCgiQ09OTkVDVF9PSyBtcz0lZCIlKDEwMDAqKHRpbWUudGltZSgpLXQwKSksZmx1c2g9VHJ1ZSkKICAgIHMuc2V0dGltZW91dCgxMikKICAgIHRyeToKICAgICAgICBiPXMucmVjdigyNTYpOyBwcmludCgiQkFOTkVSOiIscmVwcihiKSxmbHVzaD1UcnVlKQogICAgZXhjZXB0IEV4Y2VwdGlvbiBhcyBlOiBwcmludCgiQkFOTkVSX1RJTUVPVVQiLHJlcHIoZSksZmx1c2g9VHJ1ZSkKICAgIHRyeToKICAgICAgICBzLnNlbmRhbGwoYiJTU0gtMi4wLVByb2JlXzEuMFxyXG4iKTsgcy5zZXR0aW1lb3V0KDEyKQogICAgICAgIHI9cy5yZWN2KDEwMjQpOyBwcmludCgiQUZURVJfU0VORDoiLHJlcHIocls6MjAwXSksZmx1c2g9VHJ1ZSkKICAgIGV4Y2VwdCBFeGNlcHRpb24gYXMgZTogcHJpbnQoIkFGVEVSX1NFTkRfRVJSIixyZXByKGUpLGZsdXNoPVRydWUpCiAgICBzLmNsb3NlKCkKZXhjZXB0IEV4Y2VwdGlvbiBhcyBlOiBwcmludCgiQ09OTkVDVF9GQUlMIixyZXByKGUpLGZsdXNoPVRydWUpCg==' | base64 -D > /tmp/probe.py 2>/dev/null || echo 'aW1wb3J0IHNvY2tldCxzeXMsdGltZQppcCxwb3J0PXN5cy5hcmd2WzFdLGludChzeXMuYXJndlsyXSkKdDA9dGltZS50aW1lKCkKdHJ5OgogICAgcz1zb2NrZXQuY3JlYXRlX2Nvbm5lY3Rpb24oKGlwLHBvcnQpLHRpbWVvdXQ9MTIpCiAgICBwcmludCgiQ09OTkVDVF9PSyBtcz0lZCIlKDEwMDAqKHRpbWUudGltZSgpLXQwKSksZmx1c2g9VHJ1ZSkKICAgIHMuc2V0dGltZW91dCgxMikKICAgIHRyeToKICAgICAgICBiPXMucmVjdigyNTYpOyBwcmludCgiQkFOTkVSOiIscmVwcihiKSxmbHVzaD1UcnVlKQogICAgZXhjZXB0IEV4Y2VwdGlvbiBhcyBlOiBwcmludCgiQkFOTkVSX1RJTUVPVVQiLHJlcHIoZSksZmx1c2g9VHJ1ZSkKICAgIHRyeToKICAgICAgICBzLnNlbmRhbGwoYiJTU0gtMi4wLVByb2JlXzEuMFxyXG4iKTsgcy5zZXR0aW1lb3V0KDEyKQogICAgICAgIHI9cy5yZWN2KDEwMjQpOyBwcmludCgiQUZURVJfU0VORDoiLHJlcHIocls6MjAwXSksZmx1c2g9VHJ1ZSkKICAgIGV4Y2VwdCBFeGNlcHRpb24gYXMgZTogcHJpbnQoIkFGVEVSX1NFTkRfRVJSIixyZXByKGUpLGZsdXNoPVRydWUpCiAgICBzLmNsb3NlKCkKZXhjZXB0IEV4Y2VwdGlvbiBhcyBlOiBwcmludCgiQ09OTkVDVF9GQUlMIixyZXByKGUpLGZsdXNoPVRydWUpCg==' | base64 -d > /tmp/probe.py
           for hp in 129.151.146.121:22 129.151.145.4:22; do
             IP=${hp%:*}; P=${hp#*:}; echo "== TARGET $hp =="
-            python3 - "$IP" "$P" <<'PY'
-import socket,sys,time
-ip,port=sys.argv[1],int(sys.argv[2])
-t0=time.time()
-try:
-    s=socket.create_connection((ip,port),timeout=12)
-    print("CONNECT_OK ms=%d"%(1000*(time.time()-t0)),flush=True)
-    s.settimeout(12)
-    try:
-        b=s.recv(256); print("BANNER:",repr(b),flush=True)
-    except Exception as e: print("BANNER_TIMEOUT",repr(e),flush=True)
-    try:
-        s.sendall(b"SSH-2.0-Probe_1.0\r\n"); s.settimeout(12)
-        r=s.recv(1024); print("AFTER_SEND:",repr(r[:200]),flush=True)
-    except Exception as e: print("AFTER_SEND_ERR",repr(e),flush=True)
-    s.close()
-except Exception as e: print("CONNECT_FAIL",repr(e),flush=True)
-PY
+            python3 /tmp/probe.py "$IP" "$P"
           done
           echo "==DONE=="
   windows:
