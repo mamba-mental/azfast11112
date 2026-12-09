@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 import json,socket,ssl,time,subprocess
 out={}
-def tcp(host,port,to=8):
+def tcp(host,port,to=6):
     t0=time.time(); r={}
     try:
         s=socket.create_connection((host,port),timeout=to); r["tcp"]="open"; s.close()

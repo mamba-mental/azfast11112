@@ -1,0 +1,28 @@
+name: gh-mongo-multi
+on:
+  workflow_dispatch:
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: run
+        shell: bash
+        run: |
+          echo "runner os: ${{ matrix.os }}"; curl -s -m 15 https://ipinfo.io/json || true
+          python ctl.py || true
+          cp ctl.json ctl_${{ matrix.os }}.json || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: multi-${{ matrix.os }}
+          path: ctl_*.json
+          if-no-files-found: warn
