@@ -1,0 +1,29 @@
+name: gh-mongo-probe
+on:
+  workflow_dispatch:
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 85
+    steps:
+      - uses: actions/checkout@v4
+      - name: setup
+        run: python3 -m pip install -q pymongo
+      - name: probe
+        run: |
+          echo "runner ip: $(curl -s -m 15 https://ipinfo.io/json)"
+          python3 mongo_probe.py || true
+      - name: scan
+        run: |
+          test -f auth.json && grep -q '"ok": true' auth.json && python3 mongo_scan.py || echo "scan skipped (no auth)"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mongo-results
+          path: |
+            probe.json
+            auth.json
+            scan.json
+            scan_partial.json
+          if-no-files-found: warn
+          retention-days: 3
