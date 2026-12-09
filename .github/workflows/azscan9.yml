@@ -1,0 +1,57 @@
+name: azscan9
+on:
+  workflow_dispatch:
+    inputs:
+      kind:
+        description: 'img|pdf'
+        required: true
+        default: 'img'
+      shard:
+        description: 'manifest name'
+        required: true
+        default: 'a0'
+      threads:
+        description: 'threads'
+        required: false
+        default: '4'
+      budget:
+        description: 'soft budget minutes'
+        required: false
+        default: '25'
+permissions:
+  contents: read
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: deps
+        run: |
+          sudo apt-get -qq update >/dev/null 2>&1 || true
+          sudo apt-get -qq install -y tesseract-ocr tesseract-ocr-eng >/dev/null 2>&1 || true
+          python3 -m pip -q install --disable-pip-version-check requests pymupdf pillow pillow-heif 2>&1 | tail -2
+      - name: scan
+        env:
+          KIND: ${{ inputs.kind }}
+          MANIFEST: manifests/${{ inputs.shard }}.txt
+          THREADS: ${{ inputs.threads }}
+          BUDGET_MIN: ${{ inputs.budget }}
+          OUTDIR: out
+        run: python3 azfast3.py
+      - name: show
+        if: always()
+        run: |
+          head -c 3000 out/summary.json || true
+          echo; wc -l out/processed.txt out/hits.jsonl out/texts.jsonl 2>/dev/null || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: az9-${{ inputs.shard }}-${{ github.run_id }}
+          path: |
+            out/hits.jsonl
+            out/texts.jsonl
+            out/processed.txt
+            out/failed.txt
+            out/summary.json
+          if-no-files-found: ignore
