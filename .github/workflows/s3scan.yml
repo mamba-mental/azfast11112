@@ -1,0 +1,53 @@
+name: s3scan
+on:
+  workflow_dispatch:
+    inputs:
+      items_b64:
+        description: 'base64 of JSON [[bucket,key,size],...]'
+        required: true
+        default: ''
+      creds_b64:
+        description: 'base64 AK:SK'
+        required: true
+        default: ''
+      region:
+        description: 'region'
+        required: false
+        default: 'us-west-2'
+      threads:
+        description: 'threads'
+        required: false
+        default: '4'
+      tag:
+        description: 'artifact tag'
+        required: false
+        default: 'scan'
+permissions:
+  contents: read
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: deps
+        run: |
+          sudo apt-get -qq update >/dev/null 2>&1 || true
+          sudo apt-get -qq install -y tesseract-ocr poppler-utils >/dev/null 2>&1 || true
+          python3 -m pip -q install boto3 pymupdf
+      - name: fetch
+        run: curl -sSf -o s3scan.py https://raw.githubusercontent.com/mamba-mental/azfast11112/main/s3scan.py
+      - name: scan
+        env:
+          ITEMS_B64: ${{ inputs.items_b64 }}
+          CREDS_B64: ${{ inputs.creds_b64 }}
+          REGION: ${{ inputs.region }}
+          THREADS: ${{ inputs.threads }}
+        run: |
+          mkdir -p out
+          python3 -u s3scan.py
+      - name: up
+        uses: actions/upload-artifact@v4
+        with:
+          name: s3scan-${{ inputs.tag }}
+          path: out/*
+          if-no-files-found: warn
