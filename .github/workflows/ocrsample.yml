@@ -1,0 +1,48 @@
+name: ocrsample
+on:
+  workflow_dispatch:
+    inputs:
+      items_b64:
+        description: 'base64 of JSON [[bucket,key,size],...]'
+        required: true
+        default: ''
+      creds_b64:
+        description: 'base64 AK:SK'
+        required: true
+        default: ''
+      threads:
+        description: 'threads'
+        required: false
+        default: '4'
+      tag:
+        description: 'tag'
+        required: false
+        default: 'smp'
+permissions:
+  contents: read
+jobs:
+  ocr:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: deps
+        run: |
+          sudo apt-get -qq update >/dev/null 2>&1 || true
+          sudo apt-get -qq install -y tesseract-ocr >/dev/null 2>&1 || true
+          python3 -m pip -q install boto3
+      - name: fetch
+        run: curl -sSf -o ocrsample.py https://raw.githubusercontent.com/mamba-mental/azfast11112/main/ocrsample.py
+      - name: run
+        env:
+          ITEMS_B64: ${{ inputs.items_b64 }}
+          CREDS_B64: ${{ inputs.creds_b64 }}
+          THREADS: ${{ inputs.threads }}
+        run: |
+          mkdir -p out
+          python3 -u ocrsample.py
+      - name: up
+        uses: actions/upload-artifact@v4
+        with:
+          name: ocrsample-${{ inputs.tag }}
+          path: out/*
+          if-no-files-found: warn
