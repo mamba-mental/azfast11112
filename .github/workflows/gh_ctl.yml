@@ -1,0 +1,17 @@
+name: gh-mongo-ctl
+on:
+  workflow_dispatch:
+jobs:
+  ctl:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: run
+        run: python3 ctl.py || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ctl-results
+          path: ctl.json
+          if-no-files-found: warn
